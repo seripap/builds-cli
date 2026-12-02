@@ -1,0 +1,32 @@
+# Kitchen-sink example: multiple inputs, env vars, services, and a custom shell hook.
+
+[env]
+name = "polyglot"
+nixpkgs = "nixos-unstable"
+
+[env.vars]
+APP_ENV = "development"
+API_PORT = "8080"
+
+[inputs.stable]
+nixpkgs = "nixos-24.05"
+
+[packages]
+# Default input (nixos-unstable):
+nodejs_22 = "*"
+pnpm = "*"
+go = "*"
+ripgrep = "*"
+jq = "*"
+# Pinned input (nixos-24.05):
+python311 = { input = "stable" }
+
+[services.api]
+command = "sh -c 'echo api placeholder on port $API_PORT && sleep 86400'"
+
+[shell]
+hook = """
+echo
+echo 'env: polyglot'
+echo 'tools:' $(node --version) $(go version | awk \"{print \\$3}\")  python=$(python3 --version 2>&1 | awk \"{print \\$2}\")
+"""

@@ -1,0 +1,19 @@
+# A typical Node webapp environment.
+
+[env]
+name = "node-webapp"
+nixpkgs = "nixos-unstable"
+
+[env.vars]
+NODE_ENV = "development"
+PORT = "3000"
+
+[packages]
+nodejs_22 = "*"
+pnpm = "*"
+# dev tools you'd want on PATH alongside your language toolchain:
+jq = "*"
+curl = "*"
+
+[shell]
+hook = "node --version && pnpm --version"

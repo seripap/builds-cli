@@ -1,0 +1,19 @@
+# Dev environment with two long-running services, orchestrated by process-compose.
+
+[env]
+name = "microservices"
+nixpkgs = "nixos-unstable"
+
+[packages]
+# Server binaries (used by [services.*] below) and CLI clients.
+postgresql_16 = "*"
+redis = "*"
+pgcli = "*"
+
+[services.postgres]
+# Initialize the data dir once, then start the server. On a fresh clone this will
+# create ./.data on first `builds up`.
+command = "sh -c 'test -d ./.data || initdb -D ./.data && postgres -D ./.data -k /tmp'"
+
+[services.redis]
+command = "redis-server --port 6380 --dir ./.data"

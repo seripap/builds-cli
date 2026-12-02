@@ -1,0 +1,16 @@
+# Keep most packages on nixos-unstable while pinning Python to the 24.05 release.
+# Useful when a specific project depends on a particular interpreter version.
+
+[env]
+name = "python-pinned"
+nixpkgs = "nixos-unstable"
+
+[inputs.stable]
+nixpkgs = "nixos-24.05"
+
+[packages]
+# From the default input (nixos-unstable):
+uv = "*"
+ruff = "*"
+# From the pinned 24.05 input:
+python311 = { input = "stable" }
