@@ -174,3 +174,62 @@ fn needs_nix(cmd: &Cmd) -> bool {
             | Cmd::Envrc { .. }
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::CommandFactory;
+
+    #[test]
+    fn clap_definition_is_valid() {
+        Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn nix_free_commands_do_not_require_nix() {
+        assert!(!needs_nix(&Cmd::Init {
+            name: None,
+            template: None,
+            force: false
+        }));
+        assert!(!needs_nix(&Cmd::Doctor { fix: false }));
+        assert!(!needs_nix(&Cmd::Completions { shell: Shell::Bash }));
+        assert!(!needs_nix(&Cmd::Import {
+            from: None,
+            path: None,
+            force: false,
+        }));
+        assert!(!needs_nix(&Cmd::Envrc { write: false }));
+    }
+
+    #[test]
+    fn nix_dependent_commands_require_nix() {
+        assert!(needs_nix(&Cmd::Add {
+            packages: vec![],
+            no_verify: false,
+            input: None
+        }));
+        assert!(needs_nix(&Cmd::Rm { packages: vec![] }));
+        assert!(needs_nix(&Cmd::List));
+        assert!(needs_nix(&Cmd::Search {
+            query: "x".into(),
+            no_cache: false,
+            limit: None
+        }));
+        assert!(needs_nix(&Cmd::Info { name: "x".into() }));
+        assert!(needs_nix(&Cmd::Update));
+        assert!(needs_nix(&Cmd::Upgrade { package: None }));
+        assert!(needs_nix(&Cmd::Diff));
+        assert!(needs_nix(&Cmd::Shell));
+        assert!(needs_nix(&Cmd::Run { args: vec![] }));
+        assert!(needs_nix(&Cmd::Up { detach: false }));
+        assert!(needs_nix(&Cmd::Down));
+        assert!(needs_nix(&Cmd::Containerize {
+            output: None,
+            load: false
+        }));
+        assert!(needs_nix(&Cmd::Which { binary: "x".into() }));
+        assert!(needs_nix(&Cmd::Paths));
+        assert!(needs_nix(&Cmd::Regen));
+    }
+}

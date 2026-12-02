@@ -54,7 +54,9 @@ pub fn offer_nix_install(auto: bool) -> Result<()> {
         println!("              --fix: choosing [1] Determinate installer");
         "1".to_string()
     } else if !std::io::stdin().is_terminal() {
-        println!("              (non-interactive; skipping. Run `builds doctor --fix` to install.)");
+        println!(
+            "              (non-interactive; skipping. Run `builds doctor --fix` to install.)"
+        );
         return Ok(());
     } else {
         prompt("              Choice [1/2/n]: ")?

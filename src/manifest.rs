@@ -485,6 +485,118 @@ command = "postgres -D ./.data"
     }
 
     #[test]
+    fn comments_survive_multiple_mutations() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("builds.toml");
+        std::fs::write(
+            &path,
+            "# user comment one\n[env]\nname = \"x\"\nnixpkgs = \"nixos-unstable\"\n\n# before packages\n[packages]\n# inline comment\nripgrep = \"*\"\n",
+        )
+        .unwrap();
+        let mut m = Manifest::load(&path).unwrap();
+        m.add_package("fd", "*");
+        m.remove_package("ripgrep");
+        m.add_package("jq", "*");
+        m.save(&path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("# user comment one"));
+        assert!(text.contains("# before packages"));
+        assert!(text.contains("fd"));
+        assert!(text.contains("jq"));
+        assert!(!text.contains("ripgrep"));
+    }
+
+    #[test]
+    fn round_trips_package_names_with_special_chars() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("builds.toml");
+        Manifest::new("x").save(&path).unwrap();
+        let mut m = Manifest::load(&path).unwrap();
+        m.add_package("nodePackages.pnpm", "*");
+        m.save(&path).unwrap();
+        let m = Manifest::load(&path).unwrap();
+        assert!(m.has_package("nodePackages.pnpm"));
+    }
+
+    #[test]
+    fn add_is_idempotent_on_duplicate() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("builds.toml");
+        Manifest::new("x").save(&path).unwrap();
+        let mut m = Manifest::load(&path).unwrap();
+        m.add_package("ripgrep", "*");
+        m.add_package("ripgrep", "*");
+        m.save(&path).unwrap();
+        let m = Manifest::load(&path).unwrap();
+        assert_eq!(m.packages.iter().filter(|(k, _)| k == "ripgrep").count(), 1);
+    }
+
+    #[test]
+    fn set_env_vars_removes_table_when_empty() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("builds.toml");
+        Manifest::new("x").save(&path).unwrap();
+        let mut m = Manifest::load(&path).unwrap();
+        let mut vars = BTreeMap::new();
+        vars.insert("PORT".into(), "3000".into());
+        m.set_env_vars(&vars);
+        m.save(&path).unwrap();
+        assert!(std::fs::read_to_string(&path).unwrap().contains("PORT"));
+
+        let mut m = Manifest::load(&path).unwrap();
+        m.set_env_vars(&BTreeMap::new());
+        m.save(&path).unwrap();
+        assert!(!std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("[env.vars]"));
+    }
+
+    #[test]
+    fn set_services_removes_table_when_empty() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("builds.toml");
+        Manifest::new("x").save(&path).unwrap();
+        let mut m = Manifest::load(&path).unwrap();
+        let mut svcs = BTreeMap::new();
+        svcs.insert(
+            "pg".into(),
+            Service {
+                command: "postgres".into(),
+                is_tty: false,
+            },
+        );
+        m.set_services(&svcs);
+        m.save(&path).unwrap();
+        assert!(std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("[services.pg]"));
+
+        let mut m = Manifest::load(&path).unwrap();
+        m.set_services(&BTreeMap::new());
+        m.save(&path).unwrap();
+        assert!(!std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("[services"));
+    }
+
+    #[test]
+    fn load_errors_on_missing_env_table() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("builds.toml");
+        std::fs::write(&path, "[packages]\nripgrep = \"*\"\n").unwrap();
+        let err = Manifest::load(&path).unwrap_err();
+        assert!(err.to_string().contains("[env]"));
+    }
+
+    #[test]
+    fn load_errors_on_invalid_toml() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("builds.toml");
+        std::fs::write(&path, "this is = = not toml\n[[").unwrap();
+        assert!(Manifest::load(&path).is_err());
+    }
+
+    #[test]
     fn add_package_from_input_writes_inline_table() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("builds.toml");

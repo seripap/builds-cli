@@ -437,6 +437,163 @@ fn import_errors_when_no_source() {
 }
 
 #[test]
+fn regen_is_idempotent() {
+    let dir = tempfile::tempdir().unwrap();
+    builds(dir.path()).arg("init").assert().success();
+    builds(dir.path())
+        .args(["add", "--no-verify", "ripgrep", "fd"])
+        .assert()
+        .success();
+    let flake_path = dir.path().join("flake.nix");
+    let before = fs::read_to_string(&flake_path).unwrap();
+    builds(dir.path()).arg("regen").assert().success();
+    let after = fs::read_to_string(&flake_path).unwrap();
+    assert_eq!(before, after);
+    builds(dir.path()).arg("regen").assert().success();
+    let after2 = fs::read_to_string(&flake_path).unwrap();
+    assert_eq!(after, after2);
+}
+
+#[test]
+fn rm_last_package_leaves_valid_manifest() {
+    let dir = tempfile::tempdir().unwrap();
+    builds(dir.path()).arg("init").assert().success();
+    builds(dir.path())
+        .args(["add", "--no-verify", "ripgrep"])
+        .assert()
+        .success();
+    builds(dir.path())
+        .args(["rm", "ripgrep"])
+        .assert()
+        .success();
+    let m = fs::read_to_string(dir.path().join("builds.toml")).unwrap();
+    assert!(m.contains("[packages]"));
+    assert!(!m.contains("ripgrep"));
+    let f = fs::read_to_string(dir.path().join("flake.nix")).unwrap();
+    assert!(f.contains("# (empty"));
+    // Subsequent list still works
+    builds(dir.path())
+        .arg("list")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("no packages"));
+}
+
+#[test]
+fn add_is_idempotent_across_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    builds(dir.path()).arg("init").assert().success();
+    builds(dir.path())
+        .args(["add", "--no-verify", "ripgrep"])
+        .assert()
+        .success();
+    builds(dir.path())
+        .args(["add", "--no-verify", "ripgrep"])
+        .assert()
+        .success();
+    let m = fs::read_to_string(dir.path().join("builds.toml")).unwrap();
+    assert_eq!(m.matches("ripgrep").count(), 1);
+}
+
+#[test]
+fn bash_completions_are_syntactically_valid() {
+    // Skip if bash isn't on PATH (unlikely on macOS/Linux CI).
+    if std::process::Command::new("bash")
+        .arg("--version")
+        .output()
+        .is_err()
+    {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let out = builds(dir.path())
+        .args(["completions", "bash"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let script_path = dir.path().join("comp.bash");
+    fs::write(&script_path, &out).unwrap();
+    let status = std::process::Command::new("bash")
+        .args(["-n", script_path.to_str().unwrap()])
+        .status()
+        .unwrap();
+    assert!(status.success(), "bash -n rejected the generated script");
+}
+
+#[test]
+fn zsh_completions_are_syntactically_valid() {
+    if std::process::Command::new("zsh")
+        .arg("--version")
+        .output()
+        .is_err()
+    {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let out = builds(dir.path())
+        .args(["completions", "zsh"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let script_path = dir.path().join("_builds");
+    fs::write(&script_path, &out).unwrap();
+    let status = std::process::Command::new("zsh")
+        .args(["-n", script_path.to_str().unwrap()])
+        .status()
+        .unwrap();
+    assert!(status.success(), "zsh -n rejected the generated script");
+}
+
+#[test]
+fn list_on_broken_manifest_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("builds.toml"), "this = = not valid [[").unwrap();
+    builds(dir.path()).arg("list").assert().failure();
+}
+
+#[test]
+fn add_then_regen_matches_disk_flake() {
+    // Catches drift between on-disk flake and what `render` would produce.
+    let dir = tempfile::tempdir().unwrap();
+    builds(dir.path()).arg("init").assert().success();
+    builds(dir.path())
+        .args(["add", "--no-verify", "ripgrep"])
+        .assert()
+        .success();
+    let a = fs::read_to_string(dir.path().join("flake.nix")).unwrap();
+    builds(dir.path()).arg("regen").assert().success();
+    let b = fs::read_to_string(dir.path().join("flake.nix")).unwrap();
+    assert_eq!(a, b);
+}
+
+#[test]
+fn import_mise_toml() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join(".mise.toml"),
+        "[tools]\nnode = \"22\"\npython = \"3.11\"\n",
+    )
+    .unwrap();
+    builds(dir.path()).arg("import").assert().success();
+    let m = fs::read_to_string(dir.path().join("builds.toml")).unwrap();
+    assert!(m.contains("nodejs_22"));
+    assert!(m.contains("python311"));
+}
+
+#[test]
+fn import_with_explicit_source_requires_path() {
+    let dir = tempfile::tempdir().unwrap();
+    builds(dir.path())
+        .args(["import", "--from", "unknown-source"])
+        .assert()
+        .failure();
+}
+
+#[test]
 fn full_lifecycle() {
     let dir = tempfile::tempdir().unwrap();
     builds(dir.path())

@@ -155,6 +155,43 @@ hello.systems = ["x86_64-linux"]
     }
 
     #[test]
+    fn errors_on_invalid_toml() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("manifest.toml");
+        std::fs::write(&p, "not = = valid [[").unwrap();
+        assert!(parse(&p).is_err());
+    }
+
+    #[test]
+    fn skips_non_table_install_entries() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("manifest.toml");
+        std::fs::write(
+            &p,
+            r#"
+[install]
+bogus = "nope"
+hello.pkg-path = "hello"
+"#,
+        )
+        .unwrap();
+        let r = parse(&p).unwrap();
+        let names: Vec<&str> = r.packages.iter().map(|(n, _)| n.as_str()).collect();
+        assert!(names.contains(&"hello"));
+        assert!(!names.contains(&"bogus"));
+        assert!(r.warnings.iter().any(|w| w.contains("bogus")));
+    }
+
+    #[test]
+    fn empty_install_table_yields_no_packages() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("manifest.toml");
+        std::fs::write(&p, "[install]\n").unwrap();
+        let r = parse(&p).unwrap();
+        assert!(r.packages.is_empty());
+    }
+
+    #[test]
     fn parses_representative_flox_manifest() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("manifest.toml");

@@ -266,4 +266,109 @@ python311 = { input = "stable" }
         let out = render(&m);
         assert!(out.contains(r#""na\"me""#));
     }
+
+    #[test]
+    fn render_is_deterministic() {
+        let mut m = Manifest::new("x");
+        m.add_package("ripgrep", "*");
+        m.add_package("fd", "*");
+        m.env_vars.insert("A".into(), "1".into());
+        m.env_vars.insert("B".into(), "2".into());
+        m.extra_inputs.insert(
+            "stable".into(),
+            crate::manifest::Input {
+                nixpkgs: "nixos-24.05".into(),
+            },
+        );
+        let a = render(&m);
+        let b = render(&m);
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn renders_all_four_systems() {
+        let m = Manifest::new("x");
+        let out = render(&m);
+        for sys in [
+            "x86_64-linux",
+            "aarch64-linux",
+            "x86_64-darwin",
+            "aarch64-darwin",
+        ] {
+            assert!(out.contains(sys), "missing system {sys}");
+        }
+    }
+
+    #[test]
+    fn escapes_hostile_env_var_values() {
+        let mut m = Manifest::new("x");
+        m.env_vars
+            .insert("TRICKY".into(), r#"with "quotes" and \ slash"#.into());
+        let out = render(&m);
+        assert!(out.contains(r#"export TRICKY="with \"quotes\" and \\ slash""#));
+    }
+
+    #[test]
+    fn escapes_name_backslash_in_container() {
+        let mut m = Manifest::new("x");
+        m.name = r"na\me".into();
+        m.add_package("ripgrep", "*");
+        let out = render(&m);
+        assert!(out.contains(r#"name = "na\\me""#));
+    }
+
+    #[test]
+    fn extra_input_rev_is_escaped() {
+        let mut m = Manifest::new("x");
+        m.extra_inputs.insert(
+            "stable".into(),
+            crate::manifest::Input {
+                nixpkgs: r#"bad"rev"#.into(),
+            },
+        );
+        let out = render(&m);
+        assert!(out.contains(r#"bad\"rev"#));
+    }
+
+    #[test]
+    fn user_shell_hook_included_verbatim() {
+        let mut m = Manifest::new("x");
+        m.shell_hook = "echo hello\necho world".into();
+        let out = render(&m);
+        assert!(out.contains("echo hello"));
+        assert!(out.contains("echo world"));
+    }
+
+    #[test]
+    fn container_lists_all_packages_including_pinned() {
+        let mut m = Manifest::new("x");
+        m.extra_inputs.insert(
+            "stable".into(),
+            crate::manifest::Input {
+                nixpkgs: "nixos-24.05".into(),
+            },
+        );
+        m.add_package("ripgrep", "*");
+        m.packages.push((
+            "python311".into(),
+            crate::manifest::PackageSpec {
+                input: Some("stable".into()),
+                version: "*".into(),
+            },
+        ));
+        let out = render(&m);
+        assert!(out.contains("streamLayeredImage"));
+        // Container contents include both pkgs.* and stablePkgs.* entries
+        let container_start = out.find("streamLayeredImage").unwrap();
+        let tail = &out[container_start..];
+        assert!(tail.contains("pkgs.ripgrep"));
+        assert!(tail.contains("stablePkgs.python311"));
+    }
+
+    #[test]
+    fn services_empty_does_not_add_process_compose() {
+        let m = Manifest::new("x");
+        let out = render(&m);
+        assert!(!out.contains("process-compose"));
+    }
 }

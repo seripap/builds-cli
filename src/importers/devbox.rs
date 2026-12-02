@@ -198,6 +198,44 @@ mod tests {
     }
 
     #[test]
+    fn errors_on_invalid_json() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("devbox.json");
+        std::fs::write(&p, "{not valid json").unwrap();
+        assert!(parse(&p).is_err());
+    }
+
+    #[test]
+    fn empty_file_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("devbox.json");
+        std::fs::write(&p, "").unwrap();
+        assert!(parse(&p).is_err());
+    }
+
+    #[test]
+    fn missing_packages_field_ok() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("devbox.json");
+        std::fs::write(&p, r#"{"env": {"X": "1"}}"#).unwrap();
+        let r = parse(&p).unwrap();
+        assert!(r.packages.is_empty());
+        assert_eq!(r.env_vars["X"], "1");
+    }
+
+    #[test]
+    fn version_suffix_dropped_warns() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("devbox.json");
+        std::fs::write(&p, r#"{"packages": ["ripgrep@13"]}"#).unwrap();
+        let r = parse(&p).unwrap();
+        assert!(r
+            .warnings
+            .iter()
+            .any(|w| w.contains("ripgrep") && w.contains("version")));
+    }
+
+    #[test]
     fn init_hook_can_be_array() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("devbox.json");

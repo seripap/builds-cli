@@ -37,6 +37,23 @@ mod tests {
     }
 
     #[test]
+    fn empty_nvmrc_warns() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join(".nvmrc");
+        std::fs::write(&p, "   \n").unwrap();
+        let r = parse(&p).unwrap();
+        assert!(r.packages.is_empty());
+        assert!(r.warnings.iter().any(|w| w.contains("empty")));
+    }
+
+    #[test]
+    fn missing_file_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join(".nvmrc-missing");
+        assert!(parse(&p).is_err());
+    }
+
+    #[test]
     fn parses_nvmrc_with_v_prefix() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join(".nvmrc");

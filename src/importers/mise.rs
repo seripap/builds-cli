@@ -81,6 +81,38 @@ run = "cargo build"
     }
 
     #[test]
+    fn errors_on_invalid_toml() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("mise.toml");
+        std::fs::write(&p, "[[ not valid").unwrap();
+        assert!(parse(&p).is_err());
+    }
+
+    #[test]
+    fn accepts_integer_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("mise.toml");
+        std::fs::write(&p, "[tools]\nnode = 22\n").unwrap();
+        let r = parse(&p).unwrap();
+        let names: Vec<&str> = r.packages.iter().map(|(n, _)| n.as_str()).collect();
+        assert!(names.contains(&"nodejs_22"));
+    }
+
+    #[test]
+    fn accepts_table_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("mise.toml");
+        std::fs::write(
+            &p,
+            "[tools]\nnode = { version = \"22\", extras = [\"npm\"] }\n",
+        )
+        .unwrap();
+        let r = parse(&p).unwrap();
+        let names: Vec<&str> = r.packages.iter().map(|(n, _)| n.as_str()).collect();
+        assert!(names.contains(&"nodejs_22"));
+    }
+
+    #[test]
     fn parses_mise_toml() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("mise.toml");

@@ -41,6 +41,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn unknown_tool_emits_warning() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join(".tool-versions");
+        std::fs::write(&p, "pulumi 3.100.0\n").unwrap();
+        let r = parse(&p).unwrap();
+        assert!(r.packages.is_empty());
+        assert!(r.warnings.iter().any(|w| w.contains("pulumi")));
+    }
+
+    #[test]
+    fn comments_and_blank_lines_ok() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join(".tool-versions");
+        std::fs::write(&p, "\n# comment\n   \nnodejs 20\n").unwrap();
+        let r = parse(&p).unwrap();
+        assert_eq!(r.packages.len(), 1);
+        assert_eq!(r.packages[0].0, "nodejs_20");
+    }
+
+    #[test]
+    fn missing_file_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join(".tool-versions-missing");
+        assert!(parse(&p).is_err());
+    }
+
+    #[test]
     fn parses_tool_versions_file() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join(".tool-versions");
