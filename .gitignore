@@ -3,3 +3,4 @@ examples/*/flake.nix
 examples/*/flake.lock
 examples/*/.builds/
 examples/*/.env.local
+.DS_Store
